@@ -1,0 +1,750 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'warrenmathew2@gmail.com';
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.adminLevel == 'super_admin'
+      );
+    }
+
+    function isAdmin() {
+      return isBootstrappedSuperAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isApprovedTranslator() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/translator_profiles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/translator_profiles/$(request.auth.uid)).data.verificationStatus == 'APPROVED';
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidCurrency(val) {
+      return val in ['INR', 'USD', 'GBP', 'EUR'];
+    }
+
+    function isValidTier(val) {
+      return val in ['certified', 'court_certified', 'advocate'];
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Pillar 2 & Pillar 5)
+    // -------------------------------------------------------------------------
+    function isValidUser(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'role', 'name', 'email', 'country', 'currency',
+        'freeTrialWordsUsed', 'frequentLanguages', 'status',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'role', 'name', 'email', 'country', 'currency',
+        'freeTrialWordsUsed', 'frequentLanguages', 'status',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) && data.uid == userId &&
+      data.role in ['customer', 'translator', 'admin', 'super_admin'] &&
+      isValidString(data.name, 1, 120) &&
+      isValidString(data.email, 3, 160) &&
+      isValidString(data.country, 2, 80) &&
+      isValidCurrency(data.currency) &&
+      data.freeTrialWordsUsed is number && data.freeTrialWordsUsed >= 0 && data.freeTrialWordsUsed <= 200 &&
+      data.frequentLanguages is list && data.frequentLanguages.size() <= 10 &&
+      (data.frequentLanguages.size() == 0 || isValidString(data.frequentLanguages[0], 2, 40)) &&
+      data.status in ['active', 'suspended'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'adminLevel', 'createdAt']) &&
+      data.keys().hasOnly(['uid', 'email', 'adminLevel', 'createdAt']) &&
+      isValidId(data.uid) && data.uid == adminId &&
+      isValidString(data.email, 3, 160) &&
+      data.adminLevel in ['admin', 'super_admin'] &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidTranslatorProfile(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'fullLegalName', 'email', 'otpVerified', 'country', 'tier',
+        'languagePairs', 'registrationNumber', 'kycFileName', 'portfolioSummary',
+        'ndaAccepted', 'ndaHash', 'ndaSignedAt', 'verificationStatus',
+        'rejectionReason', 'payoutRatePerWord', 'earningsBalance',
+        'completedJobsCount', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'fullLegalName', 'email', 'otpVerified', 'country', 'tier',
+        'languagePairs', 'registrationNumber', 'kycFileName', 'portfolioSummary',
+        'ndaAccepted', 'ndaHash', 'ndaSignedAt', 'verificationStatus',
+        'rejectionReason', 'payoutRatePerWord', 'earningsBalance',
+        'completedJobsCount', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) && data.userId == userId &&
+      isValidString(data.fullLegalName, 2, 120) &&
+      isValidString(data.email, 3, 160) &&
+      data.otpVerified is bool &&
+      isValidString(data.country, 2, 80) &&
+      isValidTier(data.tier) &&
+      data.languagePairs is list && data.languagePairs.size() >= 1 && data.languagePairs.size() <= 12 &&
+      isValidString(data.languagePairs[0], 3, 80) &&
+      isValidString(data.registrationNumber, 2, 100) &&
+      isValidString(data.kycFileName, 1, 180) &&
+      isValidString(data.portfolioSummary, 0, 1000) &&
+      data.ndaAccepted is bool && data.ndaAccepted == true &&
+      isValidString(data.ndaHash, 16, 128) &&
+      data.ndaSignedAt is timestamp &&
+      data.verificationStatus in ['PENDING_VERIFICATION', 'APPROVED', 'REJECTED', 'SUSPENDED'] &&
+      isValidString(data.rejectionReason, 0, 400) &&
+      data.payoutRatePerWord is number && data.payoutRatePerWord >= 0 && data.payoutRatePerWord <= 50 &&
+      data.earningsBalance is number && data.earningsBalance >= 0 &&
+      data.completedJobsCount is number && data.completedJobsCount >= 0 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidDimensionScores(scores) {
+      return scores is map &&
+      scores.keys().hasAll([
+        'obligationFidelity', 'terminologyPrecision', 'numericEntityIntegrity',
+        'structuralAlignment', 'backTranslationConvergence'
+      ]) &&
+      scores.keys().hasOnly([
+        'obligationFidelity', 'terminologyPrecision', 'numericEntityIntegrity',
+        'structuralAlignment', 'backTranslationConvergence'
+      ]) &&
+      scores.obligationFidelity is number && scores.obligationFidelity >= 0 && scores.obligationFidelity <= 100 &&
+      scores.terminologyPrecision is number && scores.terminologyPrecision >= 0 && scores.terminologyPrecision <= 100 &&
+      scores.numericEntityIntegrity is number && scores.numericEntityIntegrity >= 0 && scores.numericEntityIntegrity <= 100 &&
+      scores.structuralAlignment is number && scores.structuralAlignment >= 0 && scores.structuralAlignment <= 100 &&
+      scores.backTranslationConvergence is number && scores.backTranslationConvergence >= 0 && scores.backTranslationConvergence <= 100;
+    }
+
+    function isValidOrder(data, orderId) {
+      return data.keys().hasAll([
+        'id', 'customerId', 'customerName', 'phase', 'title', 'documentType',
+        'originalFileName', 'fileSizeBytes', 'compressedApplied', 'sourceLang',
+        'targetLang', 'targetLangCode', 'jurisdiction', 'wordCount',
+        'freeWordsApplied', 'currency', 'phase1Amount', 'phase2Amount',
+        'paymentStatus', 'paymentGateway', 'paymentReference', 'sourceText',
+        'aiTranslatedText', 'backTranslatedText', 'trueAccuracyScore',
+        'certificationReadiness', 'auditSummary', 'dimensionScores',
+        'clausesCount', 'findingsCount', 'certificationTier', 'urgencyTier',
+        'phase2Status', 'assignedTranslatorId', 'assignedTranslatorName',
+        'certifiedText', 'dscSignatureHash', 'dscSignerName',
+        'dscRegistrationNumber', 'bsaCertificateText', 'autoDeleteAtMs',
+        'purged', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'customerId', 'customerName', 'phase', 'title', 'documentType',
+        'originalFileName', 'fileSizeBytes', 'compressedApplied', 'sourceLang',
+        'targetLang', 'targetLangCode', 'jurisdiction', 'wordCount',
+        'freeWordsApplied', 'currency', 'phase1Amount', 'phase2Amount',
+        'paymentStatus', 'paymentGateway', 'paymentReference', 'sourceText',
+        'aiTranslatedText', 'backTranslatedText', 'trueAccuracyScore',
+        'certificationReadiness', 'auditSummary', 'dimensionScores',
+        'clausesCount', 'findingsCount', 'certificationTier', 'urgencyTier',
+        'phase2Status', 'assignedTranslatorId', 'assignedTranslatorName',
+        'certifiedText', 'dscSignatureHash', 'dscSignerName',
+        'dscRegistrationNumber', 'bsaCertificateText', 'autoDeleteAtMs',
+        'purged', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == orderId &&
+      isValidId(data.customerId) &&
+      isValidString(data.customerName, 1, 120) &&
+      data.phase in [1, 2] &&
+      isValidString(data.title, 1, 180) &&
+      isValidString(data.documentType, 1, 100) &&
+      isValidString(data.originalFileName, 0, 200) &&
+      data.fileSizeBytes is number && data.fileSizeBytes >= 0 &&
+      data.compressedApplied is bool &&
+      isValidString(data.sourceLang, 1, 60) &&
+      isValidString(data.targetLang, 1, 60) &&
+      isValidString(data.targetLangCode, 2, 16) &&
+      isValidString(data.jurisdiction, 1, 120) &&
+      data.wordCount is number && data.wordCount >= 1 && data.wordCount <= 500000 &&
+      data.freeWordsApplied is number && data.freeWordsApplied >= 0 && data.freeWordsApplied <= 200 &&
+      isValidCurrency(data.currency) &&
+      data.phase1Amount is number && data.phase1Amount >= 0 &&
+      data.phase2Amount is number && data.phase2Amount >= 0 &&
+      data.paymentStatus in ['free_trial', 'unpaid_preview', 'paid'] &&
+      data.paymentGateway in ['none', 'razorpay', 'stripe'] &&
+      isValidString(data.paymentReference, 0, 120) &&
+      isValidString(data.sourceText, 0, 120000) &&
+      isValidString(data.aiTranslatedText, 0, 150000) &&
+      isValidString(data.backTranslatedText, 0, 150000) &&
+      data.trueAccuracyScore is number && data.trueAccuracyScore >= 0 && data.trueAccuracyScore <= 100 &&
+      isValidString(data.certificationReadiness, 0, 60) &&
+      isValidString(data.auditSummary, 0, 2000) &&
+      isValidDimensionScores(data.dimensionScores) &&
+      data.clausesCount is number && data.clausesCount >= 0 &&
+      data.findingsCount is number && data.findingsCount >= 0 &&
+      data.certificationTier in ['none', 'certified', 'court_certified', 'advocate'] &&
+      data.urgencyTier in ['normal', 'urgent', 'express'] &&
+      data.phase2Status in ['none', 'open', 'assigned', 'in_review', 'delivered'] &&
+      isValidString(data.assignedTranslatorId, 0, 128) &&
+      isValidString(data.assignedTranslatorName, 0, 120) &&
+      isValidString(data.certifiedText, 0, 150000) &&
+      isValidString(data.dscSignatureHash, 0, 160) &&
+      isValidString(data.dscSignerName, 0, 120) &&
+      isValidString(data.dscRegistrationNumber, 0, 100) &&
+      isValidString(data.bsaCertificateText, 0, 15000) &&
+      data.autoDeleteAtMs is number && data.autoDeleteAtMs >= 0 &&
+      data.purged is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidJob(data, jobId) {
+      return data.keys().hasAll([
+        'id', 'orderId', 'customerId', 'documentTitle', 'sourceLang', 'targetLang',
+        'jurisdiction', 'wordCount', 'requiredTier', 'urgencyTier',
+        'payoutCurrency', 'payoutAmount', 'status', 'assignedTranslatorId',
+        'assignedTranslatorName', 'lockedAtMs', 'deadlineAtMs', 'version',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'orderId', 'customerId', 'documentTitle', 'sourceLang', 'targetLang',
+        'jurisdiction', 'wordCount', 'requiredTier', 'urgencyTier',
+        'payoutCurrency', 'payoutAmount', 'status', 'assignedTranslatorId',
+        'assignedTranslatorName', 'lockedAtMs', 'deadlineAtMs', 'version',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == jobId &&
+      isValidId(data.orderId) &&
+      isValidId(data.customerId) &&
+      isValidString(data.documentTitle, 1, 180) &&
+      isValidString(data.sourceLang, 1, 60) &&
+      isValidString(data.targetLang, 1, 60) &&
+      isValidString(data.jurisdiction, 1, 120) &&
+      data.wordCount is number && data.wordCount >= 1 &&
+      isValidTier(data.requiredTier) &&
+      data.urgencyTier in ['normal', 'urgent', 'express'] &&
+      isValidCurrency(data.payoutCurrency) &&
+      data.payoutAmount is number && data.payoutAmount >= 0 &&
+      data.status in ['open', 'assigned', 'in_review', 'completed', 'reassigned'] &&
+      isValidString(data.assignedTranslatorId, 0, 128) &&
+      isValidString(data.assignedTranslatorName, 0, 120) &&
+      data.lockedAtMs is number && data.lockedAtMs >= 0 &&
+      data.deadlineAtMs is number && data.deadlineAtMs >= 0 &&
+      data.version is number && data.version >= 1 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPricingConfig(data) {
+      return data.keys().hasAll([
+        'inrPerWord', 'inrMinSnippet', 'usdPerWord', 'usdMinSnippet',
+        'gbpRate', 'eurRate', 'certifiedMultiplier', 'courtCertifiedMultiplier',
+        'advocateMultiplier', 'urgentMultiplier', 'expressMultiplier',
+        'translatorPayoutInrPerWord', 'translatorPayoutUsdPerWord', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'inrPerWord', 'inrMinSnippet', 'usdPerWord', 'usdMinSnippet',
+        'gbpRate', 'eurRate', 'certifiedMultiplier', 'courtCertifiedMultiplier',
+        'advocateMultiplier', 'urgentMultiplier', 'expressMultiplier',
+        'translatorPayoutInrPerWord', 'translatorPayoutUsdPerWord', 'updatedAt'
+      ]) &&
+      data.inrPerWord is number && data.inrPerWord > 0 && data.inrPerWord <= 100 &&
+      data.inrMinSnippet is number && data.inrMinSnippet >= 0 && data.inrMinSnippet <= 5000 &&
+      data.usdPerWord is number && data.usdPerWord > 0 && data.usdPerWord <= 10 &&
+      data.usdMinSnippet is number && data.usdMinSnippet >= 0 && data.usdMinSnippet <= 500 &&
+      data.gbpRate is number && data.gbpRate > 0 && data.gbpRate <= 10 &&
+      data.eurRate is number && data.eurRate > 0 && data.eurRate <= 10 &&
+      data.certifiedMultiplier is number && data.certifiedMultiplier >= 1 && data.certifiedMultiplier <= 10 &&
+      data.courtCertifiedMultiplier is number && data.courtCertifiedMultiplier >= 1 && data.courtCertifiedMultiplier <= 10 &&
+      data.advocateMultiplier is number && data.advocateMultiplier >= 1 && data.advocateMultiplier <= 10 &&
+      data.urgentMultiplier is number && data.urgentMultiplier >= 1 && data.urgentMultiplier <= 10 &&
+      data.expressMultiplier is number && data.expressMultiplier >= 1 && data.expressMultiplier <= 10 &&
+      data.translatorPayoutInrPerWord is number && data.translatorPayoutInrPerWord >= 0 && data.translatorPayoutInrPerWord <= 50 &&
+      data.translatorPayoutUsdPerWord is number && data.translatorPayoutUsdPerWord >= 0 && data.translatorPayoutUsdPerWord <= 5 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+        'actorId', 'actorRole', 'action', 'targetId',
+        'languagePair', 'tokensUsed', 'summary', 'timestamp'
+      ]) &&
+      data.keys().hasOnly([
+        'actorId', 'actorRole', 'action', 'targetId',
+        'languagePair', 'tokensUsed', 'summary', 'timestamp'
+      ]) &&
+      isValidId(data.actorId) &&
+      data.actorId == request.auth.uid &&
+      data.actorRole in ['customer', 'translator', 'admin', 'super_admin'] &&
+      isValidString(data.action, 1, 80) &&
+      isValidString(data.targetId, 0, 128) &&
+      isValidString(data.languagePair, 0, 60) &&
+      data.tokensUsed is number && data.tokensUsed >= 0 &&
+      isValidString(data.summary, 1, 400) &&
+      data.timestamp is timestamp;
+    }
+
+    function isValidSupportCase(data, caseId) {
+      return data.keys().hasAll([
+        'id', 'customerId', 'customerName', 'customerEmail', 'title', 'category',
+        'priority', 'originCountry', 'destinationCountry', 'languagePair',
+        'relatedOrderId', 'description', 'customerFollowUp', 'status',
+        'adminResponse', 'assignedSpecialist', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'customerId', 'customerName', 'customerEmail', 'title', 'category',
+        'priority', 'originCountry', 'destinationCountry', 'languagePair',
+        'relatedOrderId', 'description', 'customerFollowUp', 'status',
+        'adminResponse', 'assignedSpecialist', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == caseId &&
+      isValidId(data.customerId) &&
+      isValidString(data.customerName, 1, 120) &&
+      isValidString(data.customerEmail, 3, 160) &&
+      isValidString(data.title, 3, 160) &&
+      data.category in [
+        'Translation Issue',
+        'Court Filing & Certification',
+        'Cross-Border Case',
+        'Accuracy Dispute',
+        'Billing & Vault',
+        'General Legal Assistance'
+      ] &&
+      data.priority in ['Standard', 'Priority', 'Urgent'] &&
+      isValidString(data.originCountry, 2, 60) &&
+      isValidString(data.destinationCountry, 2, 60) &&
+      isValidString(data.languagePair, 2, 80) &&
+      isValidString(data.relatedOrderId, 0, 128) &&
+      isValidString(data.description, 10, 4000) &&
+      isValidString(data.customerFollowUp, 0, 2000) &&
+      data.status in ['open', 'in_review', 'awaiting_customer', 'resolved', 'closed'] &&
+      isValidString(data.adminResponse, 0, 3000) &&
+      isValidString(data.assignedSpecialist, 0, 120) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Users (PII isolated to owner + Admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isOwner(userId) &&
+            incoming().role == 'customer' &&
+            incoming().status == 'active' &&
+            incoming().freeTrialWordsUsed == 0
+          ) ||
+          (isBootstrappedSuperAdmin() && isOwner(userId) && incoming().role == 'super_admin')
+        );
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().email == existing().email &&
+            incoming().freeTrialWordsUsed >= existing().freeTrialWordsUsed &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'country', 'currency', 'frequentLanguages', 'freeTrialWordsUsed', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 2. Trusted Admins Registry
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSuperAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminRecord(incoming(), adminId) &&
+        incoming().createdAt == request.time;
+      allow update: if isSuperAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminRecord(incoming(), adminId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['adminLevel', 'email']);
+      allow delete: if isSuperAdmin() && isValidId(adminId);
+    }
+
+    // 3. Translator Profiles (PII isolated to owner + Admin)
+    match /translator_profiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidTranslatorProfile(incoming(), userId) &&
+        incoming().verificationStatus == 'PENDING_VERIFICATION' &&
+        incoming().rejectionReason == '' &&
+        incoming().earningsBalance == 0 &&
+        incoming().completedJobsCount == 0 &&
+        incoming().ndaSignedAt == request.time &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidTranslatorProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().ndaSignedAt == existing().ndaSignedAt &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Admin approval / rejection / suspension / payout rate override
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'verificationStatus', 'rejectionReason', 'payoutRatePerWord',
+              'earningsBalance', 'completedJobsCount', 'updatedAt'
+            ])
+          ) ||
+          // Owner editing portfolio/languages while pending or rejected
+          (
+            isOwner(userId) &&
+            existing().verificationStatus in ['PENDING_VERIFICATION', 'REJECTED'] &&
+            incoming().verificationStatus == 'PENDING_VERIFICATION' &&
+            incoming().earningsBalance == existing().earningsBalance &&
+            incoming().completedJobsCount == existing().completedJobsCount &&
+            incoming().payoutRatePerWord == existing().payoutRatePerWord &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullLegalName', 'country', 'tier', 'languagePairs',
+              'registrationNumber', 'kycFileName', 'portfolioSummary',
+              'verificationStatus', 'rejectionReason', 'updatedAt'
+            ])
+          ) ||
+          // Approved translator crediting bounded payout atomically on job completion
+          (
+            isOwner(userId) &&
+            existing().verificationStatus == 'APPROVED' &&
+            incoming().verificationStatus == existing().verificationStatus &&
+            incoming().completedJobsCount == existing().completedJobsCount + 1 &&
+            incoming().earningsBalance >= existing().earningsBalance &&
+            incoming().earningsBalance <= existing().earningsBalance + 250000 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'earningsBalance', 'completedJobsCount', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 4. Orders (Customer-isolated + Assigned-Translator-isolated + Admin)
+    match /orders/{orderId} {
+      allow get: if isVerifiedUser() && isValidId(orderId) && (
+        existing().customerId == request.auth.uid ||
+        existing().assignedTranslatorId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().customerId == request.auth.uid ||
+        existing().assignedTranslatorId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming(), orderId) &&
+        incoming().customerId == request.auth.uid &&
+        incoming().assignedTranslatorId == '' &&
+        (
+          (incoming().phase == 1 && incoming().phase2Status == 'none') ||
+          (incoming().phase == 2 && incoming().phase2Status == 'open' && incoming().paymentStatus == 'paid')
+        ) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming(), orderId) &&
+        incoming().id == existing().id &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Admin full operational override
+          isAdmin() ||
+          // Action 1: Customer unlocks Phase 1 payment
+          (
+            existing().customerId == request.auth.uid &&
+            existing().paymentStatus == 'unpaid_preview' &&
+            incoming().paymentStatus == 'paid' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'paymentStatus', 'paymentGateway', 'paymentReference', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Customer upgrades to Phase 2 Human Certification (advance payment)
+          (
+            existing().customerId == request.auth.uid &&
+            existing().phase2Status == 'none' &&
+            incoming().phase == 2 &&
+            incoming().phase2Status == 'open' &&
+            incoming().paymentStatus == 'paid' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'phase', 'phase2Amount', 'paymentStatus', 'paymentGateway',
+              'paymentReference', 'certificationTier', 'urgencyTier',
+              'phase2Status', 'updatedAt'
+            ])
+          ) ||
+          // Action 3: Customer triggers 24-hour file purge
+          (
+            existing().customerId == request.auth.uid &&
+            existing().phase == 1 &&
+            incoming().purged == true &&
+            incoming().sourceText == '' &&
+            incoming().aiTranslatedText == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'purged', 'sourceText', 'aiTranslatedText', 'backTranslatedText', 'updatedAt'
+            ])
+          ) ||
+          // Action 4: Approved translator atomically claims open Phase 2 order
+          (
+            isApprovedTranslator() &&
+            existing().phase2Status == 'open' &&
+            existing().assignedTranslatorId == '' &&
+            incoming().phase2Status == 'assigned' &&
+            incoming().assignedTranslatorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'phase2Status', 'assignedTranslatorId', 'assignedTranslatorName', 'updatedAt'
+            ])
+          ) ||
+          // Action 5: Assigned translator saves MTPE draft or delivers final certified record (terminal lock)
+          (
+            isApprovedTranslator() &&
+            existing().assignedTranslatorId == request.auth.uid &&
+            existing().phase2Status in ['assigned', 'in_review'] &&
+            incoming().phase2Status in ['in_review', 'delivered'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'phase2Status', 'certifiedText', 'dscSignatureHash',
+              'dscSignerName', 'dscRegistrationNumber', 'bsaCertificateText',
+              'trueAccuracyScore', 'certificationReadiness', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 5. Phase 2 Marketplace Jobs (Atomic Locking + Optimistic Concurrency)
+    match /jobs/{jobId} {
+      allow get: if isVerifiedUser() && isValidId(jobId) && (
+        existing().customerId == request.auth.uid ||
+        isAdmin() ||
+        (isApprovedTranslator() && (
+          existing().status == 'open' ||
+          existing().assignedTranslatorId == request.auth.uid
+        ))
+      );
+      allow list: if isVerifiedUser() && (
+        existing().customerId == request.auth.uid ||
+        isAdmin() ||
+        (isApprovedTranslator() && (
+          existing().status == 'open' ||
+          existing().assignedTranslatorId == request.auth.uid
+        ))
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(jobId) &&
+        isValidJob(incoming(), jobId) &&
+        incoming().customerId == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().assignedTranslatorId == '' &&
+        incoming().version == 1 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+        getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.customerId == request.auth.uid;
+      allow update: if isVerifiedUser() &&
+        isValidId(jobId) &&
+        isValidJob(incoming(), jobId) &&
+        incoming().id == existing().id &&
+        incoming().orderId == existing().orderId &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Admin manual reassignment / failover override
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'assignedTranslatorId', 'assignedTranslatorName',
+              'lockedAtMs', 'deadlineAtMs', 'version', 'updatedAt'
+            ])
+          ) ||
+          // Action 1: Atomic Job Claim (OPEN -> ASSIGNED) synced with parent Order via getAfter
+          (
+            isApprovedTranslator() &&
+            existing().status == 'open' &&
+            existing().assignedTranslatorId == '' &&
+            incoming().status == 'assigned' &&
+            incoming().assignedTranslatorId == request.auth.uid &&
+            incoming().version == existing().version + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'assignedTranslatorId', 'assignedTranslatorName',
+              'lockedAtMs', 'deadlineAtMs', 'version', 'updatedAt'
+            ]) &&
+            getAfter(/databases/$(database)/documents/orders/$(existing().orderId)).data.assignedTranslatorId == request.auth.uid
+          ) ||
+          // Action 2: Assigned translator starts review or completes delivery (Terminal State Locked)
+          (
+            isApprovedTranslator() &&
+            existing().assignedTranslatorId == request.auth.uid &&
+            existing().status in ['assigned', 'in_review'] &&
+            incoming().status in ['in_review', 'completed'] &&
+            incoming().version == existing().version + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'version', 'updatedAt'
+            ])
+          ) ||
+          // Action 3: Auto-Reassignment Failover when deadline has expired
+          (
+            isApprovedTranslator() &&
+            existing().status in ['assigned', 'in_review'] &&
+            existing().deadlineAtMs > 0 &&
+            request.time.toMillis() > existing().deadlineAtMs &&
+            incoming().status == 'open' &&
+            incoming().assignedTranslatorId == '' &&
+            incoming().assignedTranslatorName == '' &&
+            incoming().lockedAtMs == 0 &&
+            incoming().version == existing().version + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'assignedTranslatorId', 'assignedTranslatorName',
+              'lockedAtMs', 'version', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 6. Dynamic Pricing Configuration (Public read for estimator, Admin write)
+    match /pricing_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        isValidId(configId) &&
+        isValidPricingConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 7. Immutable Activity & Compliance Audit Logs
+    match /audit_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().timestamp == request.time;
+      allow update, delete: if false;
+    }
+
+    // 8. Customer Legal Cases & Assistance Tickets (Owner-isolated + Admin triage)
+    match /support_cases/{caseId} {
+      allow get: if isVerifiedUser() && isValidId(caseId) && (
+        existing().customerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().customerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(caseId) &&
+        isValidSupportCase(incoming(), caseId) &&
+        incoming().customerId == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().adminResponse == '' &&
+        incoming().assignedSpecialist == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(caseId) &&
+        isValidSupportCase(incoming(), caseId) &&
+        incoming().id == existing().id &&
+        incoming().customerId == existing().customerId &&
+        incoming().customerEmail == existing().customerEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Admin / Specialist triage, response, and status update
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'adminResponse', 'assignedSpecialist', 'priority', 'updatedAt'
+            ])
+          ) ||
+          // Customer adds follow-up details or marks own case closed/reopened
+          (
+            existing().customerId == request.auth.uid &&
+            incoming().adminResponse == existing().adminResponse &&
+            incoming().assignedSpecialist == existing().assignedSpecialist &&
+            incoming().status in ['open', 'closed'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'customerFollowUp', 'priority', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+  }
+}

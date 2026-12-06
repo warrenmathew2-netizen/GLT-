@@ -1,0 +1,6 @@
+{
+  "name": "LexVeritas — Legal Translation & Accuracy Verification",
+  "description": "Precision legal document translation with independent back-translation accuracy auditing, clause-level fidelity scoring, and real-time speech-to-speech legal interpretation.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

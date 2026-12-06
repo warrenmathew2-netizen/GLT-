@@ -1,0 +1,276 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Platform user account with role, geo-currency preference, and 200-word free trial tracking.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["customer", "translator", "admin", "super_admin"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "country": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "currency": { "type": "string", "enum": ["INR", "USD", "GBP", "EUR"] },
+        "freeTrialWordsUsed": { "type": "number" },
+        "frequentLanguages": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "name", "email", "country", "currency", "freeTrialWordsUsed", "frequentLanguages", "status", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted RBAC registry mapping UIDs to Admin or Super Admin privileges.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "adminLevel": { "type": "string", "enum": ["admin", "super_admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "adminLevel", "createdAt"]
+    },
+    "TranslatorProfile": {
+      "title": "TranslatorProfile",
+      "description": "Freelance legal translator onboarding KYC, bilateral NDA e-signature, approval status, and payout ledger.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullLegalName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "otpVerified": { "type": "boolean" },
+        "country": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "tier": { "type": "string", "enum": ["certified", "court_certified", "advocate"] },
+        "languagePairs": { "type": "array" },
+        "registrationNumber": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "kycFileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "portfolioSummary": { "type": "string", "maxLength": 1000 },
+        "ndaAccepted": { "type": "boolean" },
+        "ndaHash": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "ndaSignedAt": { "type": "string", "format": "date-time" },
+        "verificationStatus": { "type": "string", "enum": ["PENDING_VERIFICATION", "APPROVED", "REJECTED", "SUSPENDED"] },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "payoutRatePerWord": { "type": "number" },
+        "earningsBalance": { "type": "number" },
+        "completedJobsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "fullLegalName", "email", "otpVerified", "country", "tier",
+        "languagePairs", "registrationNumber", "kycFileName", "portfolioSummary",
+        "ndaAccepted", "ndaHash", "ndaSignedAt", "verificationStatus",
+        "rejectionReason", "payoutRatePerWord", "earningsBalance",
+        "completedJobsCount", "createdAt", "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Phase 1 automated AI legal translation order with optional Phase 2 human certification upgrade, DSC & Section 63 BSA certificate, and 24-hour auto-deletion tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phase": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "documentType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "originalFileName": { "type": "string", "maxLength": 200 },
+        "fileSizeBytes": { "type": "number" },
+        "compressedApplied": { "type": "boolean" },
+        "sourceLang": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetLang": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetLangCode": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "jurisdiction": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "wordCount": { "type": "number" },
+        "freeWordsApplied": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR", "USD", "GBP", "EUR"] },
+        "phase1Amount": { "type": "number" },
+        "phase2Amount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["free_trial", "unpaid_preview", "paid"] },
+        "paymentGateway": { "type": "string", "enum": ["none", "razorpay", "stripe"] },
+        "paymentReference": { "type": "string", "maxLength": 120 },
+        "sourceText": { "type": "string", "maxLength": 120000 },
+        "aiTranslatedText": { "type": "string", "maxLength": 150000 },
+        "backTranslatedText": { "type": "string", "maxLength": 150000 },
+        "trueAccuracyScore": { "type": "number" },
+        "certificationReadiness": { "type": "string", "maxLength": 60 },
+        "auditSummary": { "type": "string", "maxLength": 2000 },
+        "dimensionScores": { "type": "object" },
+        "clausesCount": { "type": "number" },
+        "findingsCount": { "type": "number" },
+        "certificationTier": { "type": "string", "enum": ["none", "certified", "court_certified", "advocate"] },
+        "urgencyTier": { "type": "string", "enum": ["normal", "urgent", "express"] },
+        "phase2Status": { "type": "string", "enum": ["none", "open", "assigned", "in_review", "delivered"] },
+        "assignedTranslatorId": { "type": "string", "maxLength": 128 },
+        "assignedTranslatorName": { "type": "string", "maxLength": 120 },
+        "certifiedText": { "type": "string", "maxLength": 150000 },
+        "dscSignatureHash": { "type": "string", "maxLength": 160 },
+        "dscSignerName": { "type": "string", "maxLength": 120 },
+        "dscRegistrationNumber": { "type": "string", "maxLength": 100 },
+        "bsaCertificateText": { "type": "string", "maxLength": 15000 },
+        "autoDeleteAtMs": { "type": "number" },
+        "purged": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "customerId", "customerName", "phase", "title", "documentType",
+        "originalFileName", "fileSizeBytes", "compressedApplied", "sourceLang",
+        "targetLang", "targetLangCode", "jurisdiction", "wordCount",
+        "freeWordsApplied", "currency", "phase1Amount", "phase2Amount",
+        "paymentStatus", "paymentGateway", "paymentReference", "sourceText",
+        "aiTranslatedText", "backTranslatedText", "trueAccuracyScore",
+        "certificationReadiness", "auditSummary", "dimensionScores",
+        "clausesCount", "findingsCount", "certificationTier", "urgencyTier",
+        "phase2Status", "assignedTranslatorId", "assignedTranslatorName",
+        "certifiedText", "dscSignatureHash", "dscSignerName",
+        "dscRegistrationNumber", "bsaCertificateText", "autoDeleteAtMs",
+        "purged", "createdAt", "updatedAt"
+      ]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "Phase 2 certification marketplace job with atomic locking, deadline failover, and optimistic concurrency version.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "sourceLang": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetLang": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "jurisdiction": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "wordCount": { "type": "number" },
+        "requiredTier": { "type": "string", "enum": ["certified", "court_certified", "advocate"] },
+        "urgencyTier": { "type": "string", "enum": ["normal", "urgent", "express"] },
+        "payoutCurrency": { "type": "string", "enum": ["INR", "USD", "GBP", "EUR"] },
+        "payoutAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "assigned", "in_review", "completed", "reassigned"] },
+        "assignedTranslatorId": { "type": "string", "maxLength": 128 },
+        "assignedTranslatorName": { "type": "string", "maxLength": 120 },
+        "lockedAtMs": { "type": "number" },
+        "deadlineAtMs": { "type": "number" },
+        "version": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "orderId", "customerId", "documentTitle", "sourceLang", "targetLang",
+        "jurisdiction", "wordCount", "requiredTier", "urgencyTier",
+        "payoutCurrency", "payoutAmount", "status", "assignedTranslatorId",
+        "assignedTranslatorName", "lockedAtMs", "deadlineAtMs", "version",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "PricingConfig": {
+      "title": "PricingConfig",
+      "description": "Dynamic geo-aware rates, urgency multipliers, and translator payout settings controlled by Admins.",
+      "type": "object",
+      "properties": {
+        "inrPerWord": { "type": "number" },
+        "inrMinSnippet": { "type": "number" },
+        "usdPerWord": { "type": "number" },
+        "usdMinSnippet": { "type": "number" },
+        "gbpRate": { "type": "number" },
+        "eurRate": { "type": "number" },
+        "certifiedMultiplier": { "type": "number" },
+        "courtCertifiedMultiplier": { "type": "number" },
+        "advocateMultiplier": { "type": "number" },
+        "urgentMultiplier": { "type": "number" },
+        "expressMultiplier": { "type": "number" },
+        "translatorPayoutInrPerWord": { "type": "number" },
+        "translatorPayoutUsdPerWord": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "inrPerWord", "inrMinSnippet", "usdPerWord", "usdMinSnippet",
+        "gbpRate", "eurRate", "certifiedMultiplier", "courtCertifiedMultiplier",
+        "advocateMultiplier", "urgentMultiplier", "expressMultiplier",
+        "translatorPayoutInrPerWord", "translatorPayoutUsdPerWord", "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only activity log tracking authentication, payments, atomic job locks, AI token usage, and 24-hour file purges.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorRole": { "type": "string", "enum": ["customer", "translator", "admin", "super_admin"] },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "languagePair": { "type": "string", "maxLength": 60 },
+        "tokensUsed": { "type": "number" },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "actorRole", "action", "targetId", "languagePair", "tokensUsed", "summary", "timestamp"]
+    },
+    "SupportCase": {
+      "title": "SupportCase",
+      "description": "Customer-submitted legal case or assistance issue with cross-border route, priority, customer follow-up notes, and specialist/admin resolution status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerEmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Translation Issue", "Court Filing & Certification", "Cross-Border Case", "Accuracy Dispute", "Billing & Vault", "General Legal Assistance"] },
+        "priority": { "type": "string", "enum": ["Standard", "Priority", "Urgent"] },
+        "originCountry": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "destinationCountry": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "languagePair": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "relatedOrderId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "customerFollowUp": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "in_review", "awaiting_customer", "resolved", "closed"] },
+        "adminResponse": { "type": "string", "maxLength": 3000 },
+        "assignedSpecialist": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "customerId", "customerName", "customerEmail", "title", "category",
+        "priority", "originCountry", "destinationCountry", "languagePair",
+        "relatedOrderId", "description", "customerFollowUp", "status",
+        "adminResponse", "assignedSpecialist", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User accounts and roles (PII isolated to owner and admins)."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted Admin and Super Admin registry."
+    },
+    "/translator_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/TranslatorProfile" },
+      "description": "Translator KYC, NDA acceptance, approval gate, and payout ledger."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Phase 1 AI translation orders and Phase 2 certified legal translation orders."
+    },
+    "/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/Job" },
+      "description": "Phase 2 freelance marketplace jobs with atomic locking and failover."
+    },
+    "/pricing_config/{configId}": {
+      "schema": { "$ref": "#/entities/PricingConfig" },
+      "description": "Global dynamic pricing configuration readable by clients and editable by admins."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable compliance, token usage, and file deletion audit trail."
+    },
+    "/support_cases/{caseId}": {
+      "schema": { "$ref": "#/entities/SupportCase" },
+      "description": "Customer legal cases and support assistance requests (owner-isolated plus admin triage)."
+    }
+  }
+}
